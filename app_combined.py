@@ -310,7 +310,8 @@ if section == "Architecture Evolution" and page in ("Relationships", "Architectu
         st.stop()
 
 
-# Shared visual theme for both application sections.\nst.markdown(r'''\n<style>\n/* Shared dark theme for Architecture Intelligence and Architecture Evolution.
+# Shared visual theme for both application sections.\nst.markdown(r'''\n<style>\n@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap');
+/* Shared dark theme for Architecture Intelligence and Architecture Evolution.
    Presentation only: no application logic, data, or output calculations are changed. */
 :root { color-scheme: dark; }
 
