@@ -310,125 +310,15 @@ if section == "Architecture Evolution" and page in ("Relationships", "Architectu
         st.stop()
 
 
-# Shared visual theme for both application sections.\nst.markdown(r'''\n<style>\n@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap');
-/* Shared dark theme for Architecture Intelligence and Architecture Evolution.
-   Presentation only: no application logic, data, or output calculations are changed. */
-:root { color-scheme: dark; }
+# Load the shared stylesheet as data and inject it through Streamlit.
+# Keeping CSS in style.css prevents CSS declarations from being parsed as Python.
+_stylesheet_path = PROJECT_DIR / "style.css"
+if _stylesheet_path.is_file():
+    _shared_css = _stylesheet_path.read_text(encoding="utf-8")
+    st.markdown("<style>\n" + _shared_css + "\n</style>", unsafe_allow_html=True)
 
-html, body, [data-testid="stAppViewContainer"], [data-testid="stApp"],
-[data-testid="stMain"], .stApp, .main, .block-container {
-    background: #111318 !important;
-    background-color: #111318 !important;
-    color: #edf0f6 !important;
-}
 
-[data-testid="stHeader"], header[data-testid="stHeader"] {
-    background: #111318 !important;
-}
-
-[data-testid="stSidebar"], [data-testid="stSidebar"] > div,
-section[data-testid="stSidebar"] {
-    background: #191c24 !important;
-    background-color: #191c24 !important;
-    color: #edf0f6 !important;
-    border-right: 1px solid #303541 !important;
-}
-
-h1, h2, h3, h4, h5, h6, p, li, label,
-[data-testid="stMarkdownContainer"],
-[data-testid="stCaptionContainer"] {
-    color: #edf0f6 !important;
-}
-
-[data-testid="stCaptionContainer"] *,
-small {
-    color: #b8c0ce !important;
-}
-
-/* Both system choices use the same restrained selected/unselected treatment. */
-[data-testid="stSidebar"] [data-testid="stRadio"] label,
-[data-testid="stSidebar"] div[role="radiogroup"] label {
-    background: #242a35 !important;
-    background-image: none !important;
-    color: #edf0f6 !important;
-    border: 1px solid #3b4352 !important;
-    border-radius: 10px !important;
-    box-shadow: none !important;
-    transform: none !important;
-}
-[data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked),
-[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) {
-    background: #343c4b !important;
-    background-image: none !important;
-    border-color: #69758b !important;
-    box-shadow: none !important;
-}
-[data-testid="stSidebar"] [data-testid="stRadio"] label:hover,
-[data-testid="stSidebar"] div[role="radiogroup"] label:hover {
-    background: #303847 !important;
-    background-image: none !important;
-    transform: none !important;
-}
-
-/* Cards and data surfaces */
-[data-testid="stMetric"], [data-testid="stExpander"],
-[data-testid="stAlert"], [data-testid="stDataFrame"],
-[data-testid="stTable"], [data-testid="stForm"],
-[data-testid="stVerticalBlockBorderWrapper"] {
-    background: #1c212b !important;
-    background-color: #1c212b !important;
-    color: #edf0f6 !important;
-    border-color: #353c4a !important;
-    box-shadow: none !important;
-}
-[data-testid="stMetric"] *, [data-testid="stExpander"] *,
-[data-testid="stAlert"] * {
-    color: #edf0f6 !important;
-}
-
-/* Inputs, dropdowns, and buttons */
-input, textarea, [data-baseweb="select"] > div,
-[data-baseweb="input"] > div, [data-baseweb="textarea"] {
-    background: #202632 !important;
-    background-color: #202632 !important;
-    color: #edf0f6 !important;
-    border-color: #41495a !important;
-}
-.stButton > button, .stDownloadButton > button,
-[data-testid="stFormSubmitButton"] button {
-    background: #303847 !important;
-    background-image: none !important;
-    color: #edf0f6 !important;
-    border: 1px solid #515c70 !important;
-    border-radius: 10px !important;
-    box-shadow: none !important;
-    transform: none !important;
-}
-.stButton > button:hover, .stDownloadButton > button:hover,
-[data-testid="stFormSubmitButton"] button:hover {
-    background: #3b4658 !important;
-    color: #ffffff !important;
-}
-.stButton > button *, .stDownloadButton > button * {
-    color: #edf0f6 !important;
-}
-
-hr, [data-testid="stDivider"] {
-    border-color: #343a46 !important;
-}
-a { color: #a9b8ff !important; }
-
-/* Preserve the existing font and layout dimensions. */
-html, body, [class*="css"] {
-    font-family: 'Poppins', sans-serif;
-}
-.main .block-container {
-    padding-top: 2rem;
-    padding-left: 3rem;
-    padding-right: 3rem;
-    max-width: 1500px;
-}
-\n</style>\n''', unsafe_allow_html=True)\n\nwhich = 0 if section == "Architecture Intelligence" else 1
+which = 0 if section == "Architecture Intelligence" else 1
 filename = "app.py" if which == 0 else "app2.py"
 source = zlib.decompress(base64.b85decode(APP_SOURCES[which])).decode("utf-8")
 tree = ast.parse(source, filename=str(PROJECT_DIR / filename))
