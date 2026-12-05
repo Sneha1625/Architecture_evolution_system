@@ -309,6 +309,66 @@ if section == "Architecture Evolution" and page in ("Relationships", "Architectu
         st.exception(exc)
         st.stop()
 
+
+# Keep both embedded applications on one consistent dark visual theme.
+# This changes presentation only; analysis, navigation, data, and outputs are untouched.
+st.markdown("""
+<style>
+:root {
+  color-scheme: dark;
+}
+html, body, [data-testid="stAppViewContainer"], [data-testid="stApp"],
+[data-testid="stMain"], .main, .block-container {
+  background: #111318 !important;
+  color: #edf0f6 !important;
+}
+[data-testid="stSidebar"], [data-testid="stSidebar"] > div,
+section[data-testid="stSidebar"] {
+  background: #191c24 !important;
+  color: #edf0f6 !important;
+  border-right: 1px solid #303541 !important;
+}
+[data-testid="stHeader"], header[data-testid="stHeader"] {
+  background: #111318 !important;
+}
+h1, h2, h3, h4, h5, h6, p, label, span, li,
+[data-testid="stMarkdownContainer"], [data-testid="stCaptionContainer"] {
+  color: #edf0f6;
+}
+[data-testid="stMetric"], [data-testid="stExpander"],
+[data-testid="stDataFrame"], [data-testid="stTable"],
+[data-testid="stAlert"], [data-testid="stForm"],
+div[data-baseweb="select"] > div,
+div[data-baseweb="input"] > div,
+div[data-baseweb="textarea"] {
+  background-color: #1c212b !important;
+  color: #edf0f6 !important;
+  border-color: #353c4a !important;
+}
+input, textarea, [data-baseweb="input"] input,
+[data-baseweb="textarea"] textarea {
+  background-color: #202632 !important;
+  color: #edf0f6 !important;
+  border-color: #41495a !important;
+}
+button[kind="primary"], [data-testid="stFormSubmitButton"] button {
+  background: linear-gradient(90deg, #635bdb, #8b5cf6) !important;
+  color: #ffffff !important;
+  border: 0 !important;
+}
+button[kind="secondary"], [data-testid="stButton"] button {
+  border-color: #515b70 !important;
+  color: #edf0f6 !important;
+}
+hr, [data-testid="stDivider"] {
+  border-color: #343a46 !important;
+}
+a {
+  color: #a9b8ff !important;
+}
+</style>
+""", unsafe_allow_html=True)
+
 which = 0 if section == "Architecture Intelligence" else 1
 filename = "app.py" if which == 0 else "app2.py"
 source = zlib.decompress(base64.b85decode(APP_SOURCES[which])).decode("utf-8")
