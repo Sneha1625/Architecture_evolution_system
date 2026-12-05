@@ -450,3 +450,84 @@ section[data-testid="stSidebar"] p,
 section[data-testid="stSidebar"] label {
     color: #edf0f6 !important;
 }
+
+
+/* FINAL SHARED COMPONENT STYLES — both sections */
+.stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"],
+.main, .block-container {
+    background: #111318 !important;
+    color: #edf0f6 !important;
+}
+
+/* Match the System selector in both sections */
+section[data-testid="stSidebar"] div[role="radiogroup"] label,
+section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) {
+    background: #242a35 !important;
+    background-image: none !important;
+    border: 1px solid #3b4352 !important;
+    box-shadow: none !important;
+    transform: none !important;
+    border-radius: 10px !important;
+}
+section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) {
+    background: #343c4b !important;
+    border-color: #69758b !important;
+}
+section[data-testid="stSidebar"] div[role="radiogroup"] label *,
+section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) * {
+    color: #edf0f6 !important;
+}
+
+/* Normalize content cards, metrics, alerts, and expanders */
+[data-testid="stMetric"],
+[data-testid="stExpander"],
+[data-testid="stAlert"],
+[data-testid="stDataFrame"],
+[data-testid="stTable"],
+[data-testid="stForm"],
+[data-testid="stVerticalBlockBorderWrapper"],
+div[data-testid="stMarkdownContainer"] .hero-banner,
+.ai-file-card {
+    background: #1c212b !important;
+    background-image: none !important;
+    color: #edf0f6 !important;
+    border: 1px solid #353c4a !important;
+    box-shadow: none !important;
+}
+[data-testid="stMetric"] *,
+[data-testid="stExpander"] *,
+[data-testid="stAlert"] *,
+.ai-file-card *,
+.hero-banner * {
+    color: #edf0f6 !important;
+}
+.hero-banner {
+    animation: none !important;
+    border-radius: 12px !important;
+}
+
+/* Same neutral buttons and form controls across both sections */
+.stButton > button,
+.stDownloadButton > button,
+[data-testid="stFormSubmitButton"] button {
+    background: #303847 !important;
+    background-image: none !important;
+    color: #edf0f6 !important;
+    border: 1px solid #515c70 !important;
+    border-radius: 10px !important;
+    box-shadow: none !important;
+    transform: none !important;
+}
+.stButton > button:hover,
+.stDownloadButton > button:hover {
+    background: #3b4658 !important;
+    color: #ffffff !important;
+}
+input, textarea,
+[data-baseweb="select"] > div,
+[data-baseweb="input"] > div,
+[data-baseweb="textarea"] {
+    background: #202632 !important;
+    color: #edf0f6 !important;
+    border-color: #41495a !important;
+}
