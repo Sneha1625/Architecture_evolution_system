@@ -318,6 +318,71 @@ if _stylesheet_path.is_file():
     st.markdown("<style>\n" + _shared_css + "\n</style>", unsafe_allow_html=True)
 
 
+# Plain-language guidance for people who are not software developers.
+# This section is presentation-only: it does not call or modify analysis functions.
+_INTELLIGENCE_GUIDES = {
+    "🏠 Overview": ("What this system does", "It reads the organisation of a software project and turns it into a visual map. It helps people see the main parts of the software, how those parts depend on one another, and where the design may need attention."),
+    "💻 Source Code": ("What you are looking at", "This page lets you inspect the files that make up the project. Think of these files as the written instructions used to build the software."),
+    "🌳 AST Structure": ("What this means", "The system breaks source code into a structured outline, similar to a sentence diagram. This helps it recognise functions, classes, and how code is organised without needing a person to read every line."),
+    "🤖 Structural Analysis": ("What this means", "This page examines how the project is organised and identifies patterns in its code structure. It is like checking whether the parts of a building are arranged in a clear and sensible way."),
+    "🏗️ Architecture Model": ("What this means", "The architecture model is a simplified map of the software. Each component represents a meaningful part of the project, and the connections show how those parts are related."),
+    "🔗 Dependency Analysis": ("What this means", "A dependency means one part of the software relies on another part. This page shows those connections so that a change in one area can be understood in relation to the other areas it may affect."),
+    "📊 Architecture Metrics": ("What the numbers mean", "These are measurements of the software's structure. They help describe how many parts and connections exist and how closely connected the parts are. They are indicators, not a score that automatically proves software quality."),
+    "🧩 Module Boundaries": ("What this means", "This page groups closely related parts of the project. Clear groups can make a system easier to understand, maintain, and change."),
+    "🔀 Logical Coupling": ("What this means", "Logical coupling looks for files or parts that tend to change together. Strong links can indicate that a change in one place may often require changes elsewhere."),
+    "🔥 Architecture Risk": ("What this means", "This page highlights parts of the design that may deserve extra attention, such as areas with many connections or frequent changes. A risk indicator is a signal for review, not proof that a defect exists."),
+    "💰 Architecture Debt": ("What this means", "Architecture debt describes design choices that may make future changes harder or more expensive. This page helps identify areas where improving the structure may reduce future maintenance effort."),
+    "🩺 Architecture Health": ("What this means", "This page brings structural indicators together to help assess how understandable and maintainable the architecture appears."),
+    "🔢 Semantic Embeddings": ("What this means", "The system converts code-related information into numerical representations so that it can compare meaning and find related pieces, even when their names are different."),
+    "📂 Repository Input": ("What to do here", "Provide the GitHub address of the software project you want to examine. The system uses the repository's source files as the evidence for its architecture analysis."),
+    "⏳ Architecture Time Machine": ("What this means", "This page looks at earlier saved versions of the project and compares them with later versions. It helps show how the software's structure has changed over time."),
+}
+_EVOLUTION_GUIDES = {
+    "Overview": ("What this system does", "Architecture Evolution looks at how a software project's design changes between versions. It helps answer: what was added, what was removed, and how the connections between parts changed."),
+    "Repositories": ("What to do here", "Choose the GitHub project whose architecture you want to study. A repository is the online folder that stores the project's files and its change history."),
+    "Snapshots": ("What is a snapshot?", "A snapshot is a saved picture of the software's architecture at a particular version. Comparing snapshots helps show how the design changed."),
+    "Components": ("What are components?", "Components are the main building blocks identified inside the software, such as modules or groups of related files."),
+    "Relationships": ("What are relationships?", "Relationships show how one component is connected to or depends on another. They help explain how the parts of the software work together."),
+    "Architecture Graph": ("How to read this graph", "Each box or node represents a software component. A connecting line or arrow represents a relationship between components. The graph is a map of the project's internal structure."),
+    "Snapshot Comparison": ("How to read the comparison", "This view compares two saved versions. Added items are present in the newer version, removed items were present only in the older version, and unchanged items remain in both."),
+    "AI Analysis": ("What the AI contributes", "The AI helps explain architecture evidence in everyday language and can help interpret patterns. The measurements and detected relationships should be read alongside their underlying project evidence."),
+    "Architecture Health": ("What this means", "This page helps review the condition of the software's structure using the available architecture indicators. The indicators support human review; they do not replace it."),
+    "Database Test": ("What this page checks", "This page checks whether the application's architecture data store can be accessed and used. It is mainly a technical check rather than a measure of software quality."),
+    "Architecture History": ("What this means", "This page shows how saved architecture records relate to the project's history, helping you follow structural changes from one version to another."),
+    "Runtime Architecture": ("Static versus runtime analysis", "Static analysis studies the source code without running the application. Runtime analysis observes selected code while a bounded test or workload runs. A static connection means the code appears to depend on another part; a runtime connection means that interaction was observed during the tested scenario. Not every project or language supports every runtime measurement."),
+}
+
+_guide_map = _INTELLIGENCE_GUIDES if section == "Architecture Intelligence" else _EVOLUTION_GUIDES
+_guide_title, _guide_text = _guide_map.get(
+    page,
+    ("What this page shows", "This page presents evidence about the selected software project. Use the labels and explanations beside each result to understand what was detected.")
+)
+_section_summary = (
+    "Architecture Intelligence examines the software as it is organised now: its files, building blocks, connections, measurements, and possible design concerns."
+    if section == "Architecture Intelligence"
+    else "Architecture Evolution examines how the software's architecture changes between saved versions and, where supported, what happens during a selected runtime test."
+)
+
+with st.expander("Understand the project (plain-language guide)", expanded=(page in ("🏠 Overview", "Overview"))):
+    st.markdown("### In simple words")
+    st.write("This project is a software design inspector. Give it a software repository, and it studies the way the project is organised. It creates a map of the software and explains how its parts are connected, so developers, reviewers, managers, and non-technical stakeholders can discuss the design using evidence.")
+    st.markdown("**What this section focuses on**")
+    st.write(_section_summary)
+    st.markdown("**How to use the system**")
+    st.write("1. Load the GitHub repository. 2. Open the architecture or analysis pages. 3. Review the maps, measurements, and detected connections. 4. If you want to study change over time, compare two versions or snapshots.")
+    st.markdown("**A few technical words in everyday language**")
+    st.write("- **Component / module:** one building block or part of the software.")
+    st.write("- **Dependency:** a connection where one part relies on another.")
+    st.write("- **Architecture graph:** a map showing the parts and their connections.")
+    st.write("- **Snapshot:** a saved picture of the architecture at one version.")
+    st.write("- **Coupling:** how strongly different parts are connected or tend to change together.")
+    st.write("- **Runtime:** what the software does while a selected test or workload is running.")
+    st.caption("Important: the system reports what it can identify from the available source code, repository history, and supported tests. A missing or zero result does not automatically mean that a feature or connection does not exist.")
+    st.divider()
+    st.markdown("### This page, explained simply")
+    st.write(_guide_text)
+
+
 which = 0 if section == "Architecture Intelligence" else 1
 filename = "app.py" if which == 0 else "app2.py"
 source = zlib.decompress(base64.b85decode(APP_SOURCES[which])).decode("utf-8")
