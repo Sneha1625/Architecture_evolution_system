@@ -204,6 +204,19 @@ class _CombinedNavigation(ast.NodeTransformer):
         return self.generic_visit(node)
 
 
+# These two pages render and stop before the embedded app and its general
+# feature-help section, so show their explanations immediately before rendering.
+if section == "Architecture Evolution" and page == "Relationships":
+    st.markdown("### About this feature: Relationships")
+    st.write("This page lists the connections the system found between different parts of the selected software project. A connection means that one part uses or relies on another part. These links help you understand how the parts work together and which areas may be affected when something changes. The list is based on the source files and version that were analysed.")
+    st.markdown("**What you can do here**")
+    st.write("Read the Source and Target columns to see which part is connected to which. You can also expand the component list to see the files included in each part.")
+elif section == "Architecture Evolution" and page == "Architecture Graph":
+    st.markdown("### About this feature: Architecture Graph")
+    st.write("This page turns the software's building blocks and their connections into a visual map. Each circle represents one part of the project, and each line or arrow shows a detected connection between parts. The map helps you see how the project is organised without reading all its code. The connections shown depend on the files and version that were analysed.")
+    st.markdown("**What you can do here**")
+    st.write("Move your pointer over the circles to see component details. Follow the arrows to understand how one part is linked to another.")
+
 # Render the two static architecture pages directly from the snapshot
 # generated above. This avoids the legacy embedded page using stale DB state.
 if section == "Architecture Evolution" and page in ("Relationships", "Architecture Graph"):
