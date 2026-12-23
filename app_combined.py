@@ -379,7 +379,7 @@ with st.expander("Understand the project (plain-language guide)", expanded=(page
     st.write("- **Runtime:** what the software does while a selected test or workload is running.")
     st.caption("Important: the system reports what it can identify from the available source code, repository history, and supported tests. A missing or zero result does not automatically mean that a feature or connection does not exist.")
     st.divider()
-    st.markdown("### This page, explained simply")
+    st.markdown("### " + _guide_title)
     st.write(_guide_text)
 
 
