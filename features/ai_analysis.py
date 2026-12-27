@@ -263,8 +263,10 @@ def render_ai_analysis():
             f"Newer snapshot: {len(new_components)} components, {len(new_relationships)} relationships"
         )
 
-    if not old_components and not new_components and not old_relationships and not new_relationships:
-        st.warning("The selected snapshots contain no saved architecture evidence. These may be older/empty snapshots created by a previous extraction run.")
+    old_snapshot_empty = not old_components and not old_relationships
+    new_snapshot_empty = not new_components and not new_relationships
+    if old_snapshot_empty or new_snapshot_empty:
+        st.warning("At least one selected snapshot contains no saved architecture evidence. This may be an older/empty snapshot created by a previous extraction run.")
         repository_path = st.session_state.get("evolution_repo_path")
         repository_url = st.session_state.get("evolution_repo_url") or st.session_state.get("repository_url")
         if repository_path and repository_url and st.button("Rebuild these snapshots from the selected Git commits", key="ai_rebuild_empty_snapshots"):
