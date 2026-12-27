@@ -9,6 +9,19 @@ import base64
 import sys
 import zlib
 import tempfile
+import importlib
+
+# Streamlit reruns the entry point but may keep imported feature modules cached.
+# Reload the AI modules before executing the embedded Evolution application so
+# the AI Analysis page always uses the latest repository code.
+try:
+    import architecture_model.ai_analyzer as _architecture_ai_analyzer
+    import features.ai_analysis as _architecture_ai_analysis
+    importlib.reload(_architecture_ai_analyzer)
+    importlib.reload(_architecture_ai_analysis)
+except Exception:
+    # The normal page-level error handling will report import/runtime failures.
+    pass
 from pathlib import Path
 from urllib.parse import urlparse
 
