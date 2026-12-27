@@ -55,7 +55,9 @@ def _load_snapshot_evidence(snapshot):
     components = []
     for row in get_components(snapshot_id):
         components.append({
-            "id": _value(row, "component_key") or _value(row, "id"),
+            # The database row ID is different for every snapshot. Use the
+            # stable architecture component key, then its name as a fallback.
+            "id": _value(row, "component_key") or _value(row, "name"),
             "name": _value(row, "name") or _value(row, "component_key") or "Unnamed component",
             "type": _value(row, "component_type"),
             "layer": _value(row, "layer"),
