@@ -24,7 +24,19 @@ def _snapshot_label(snapshot):
 
 
 def _resolve_repository_id():
-    """Use the repository selected in the shared sidebar, never mix repositories."""
+    """Resolve the active sidebar repository before using any cached ID."""
+    selected_url = (
+        st.session_state.get("evolution_repo_url")
+        or st.session_state.get("repository_url")
+        or st.session_state.get("selected_repo_url")
+    )
+    if selected_url:
+        normalized_url = selected_url.rstrip("/").removesuffix(".git")
+        for repository in get_repositories():
+            saved_url = (repository.get("url") or "").rstrip("/").removesuffix(".git")
+            if saved_url == normalized_url:
+                return int(repository["id"])
+
     for key in ("evolution_repository_id", "architecture_history_repository"):
         value = st.session_state.get(key)
         if value is not None:
@@ -32,17 +44,6 @@ def _resolve_repository_id():
                 return int(value)
             except (TypeError, ValueError):
                 pass
-
-    selected_url = (
-        st.session_state.get("evolution_repo_url")
-        or st.session_state.get("repository_url")
-        or st.session_state.get("selected_repo_url")
-    )
-    if selected_url:
-        for repository in get_repositories():
-            if (repository.get("url") or "").rstrip("/") == selected_url.rstrip("/"):
-                return int(repository["id"])
-
     return None
 
 
@@ -174,17 +175,38 @@ def render_ai_analysis():
         st.warning("At least two architecture snapshots are required for this repository. Generate snapshots from the sidebar first.")
         return
 
+    # Reset previous selections when the user switches repositories in the sidebar.
+    if st.session_state.get("ai_analysis_repository_id") != repository_id:
+        st.session_state.pop("ai_old_snapshot", None)
+        st.session_state.pop("ai_new_snapshot", None)
+        st.session_state["ai_analysis_repository_id"] = repository_id
+
     labels = [_snapshot_label(snapshot) for snapshot in snapshots]
     lookup = {label: snapshot for label, snapshot in zip(labels, snapshots)}
+
+    # If the sidebar commit already has a saved snapshot, use it as the
+    # default newer version. Otherwise default to the latest saved snapshot.
+    sidebar_commit = (
+        st.session_state.get("evolution_selected_commit")
+        or st.session_state.get("selected_commit")
+    )
+    newer_default_index = len(snapshots) - 1
+    if sidebar_commit:
+        for index, snapshot in enumerate(snapshots):
+            saved_commit = str(_value(snapshot, "commit_hash", ""))
+            if saved_commit.lower().startswith(str(sidebar_commit).lower()):
+                newer_default_index = index
+                break
+    older_default_index = max(0, newer_default_index - 1)
 
     col1, col2 = st.columns(2)
     with col1:
         old_label = st.selectbox(
-            "Older snapshot", labels, index=0, key="ai_old_snapshot"
+            "Older snapshot", labels, index=older_default_index, key="ai_old_snapshot"
         )
     with col2:
         new_label = st.selectbox(
-            "Newer snapshot", labels, index=len(labels) - 1, key="ai_new_snapshot"
+            "Newer snapshot", labels, index=newer_default_index, key="ai_new_snapshot"
         )
 
     old_snapshot = lookup[old_label]
