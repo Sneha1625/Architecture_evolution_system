@@ -409,6 +409,15 @@ def analyze_commit(
         resolved_commit,
     )
 
+    # Never persist an empty architecture snapshot silently. It makes later
+    # comparisons look like "0 components / 0 relationships" even though the
+    # source extraction did not produce any supported files.
+    if not parsed_results:
+        raise RuntimeError(
+            "No supported source files were found in this commit. "
+            "Check the repository contents and supported file extensions."
+        )
+
     snapshot_id = save_architecture_history(
         repository_id=repository_id,
         parsed_results=parsed_results,
