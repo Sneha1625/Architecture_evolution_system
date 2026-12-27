@@ -35,6 +35,7 @@ from architecture_model.history_manager import (
 
 from database.db import get_connection
 from src.parser import parse_folder
+from architecture_model.recovery import recover_architecture
 
 
 # ============================================================
@@ -418,6 +419,17 @@ def analyze_commit(
             "Check the repository contents and supported file extensions."
         )
 
+    recovered_snapshot = recover_architecture(
+        parsed_results=parsed_results,
+        commit_hash=resolved_commit,
+    )
+    if not recovered_snapshot.components:
+        raise RuntimeError(
+            f"Source files were found, but architecture recovery produced zero components "
+            f"for commit {resolved_commit[:12]}. Check parser output and supported languages."
+        )
+
+    existing_snapshot_id = find_snapshot(repository_id, resolved_commit)
     snapshot_id = save_architecture_history(
         repository_id=repository_id,
         parsed_results=parsed_results,
@@ -428,7 +440,10 @@ def analyze_commit(
         "repository_id": repository_id,
         "snapshot_id": snapshot_id,
         "commit_hash": resolved_commit,
-        "created": True,
+        "created": existing_snapshot_id is None,
+        "component_count": len(recovered_snapshot.components),
+        "relationship_count": len(recovered_snapshot.relationships),
+        "file_count": recovered_snapshot.metrics.get("total_files", 0),
     }
 
 
