@@ -187,12 +187,38 @@ def render_ai_analysis():
         if batch_ids:
             snapshots = [row for row in snapshots if int(_value(row, "id", 0)) in batch_ids]
 
+    # A Git commit is one repository version. Previous runs could insert
+    # multiple database snapshots for the same commit; keep only the newest
+    # database record for each distinct commit so users cannot compare a
+    # commit against itself under two different snapshot IDs.
+    snapshots_by_commit = {}
+    for snapshot in snapshots:
+        commit_hash = str(_value(snapshot, "commit_hash", "") or "").strip().lower()
+        identity = commit_hash or f"snapshot-{_value(snapshot, 'id', '')}"
+        current = snapshots_by_commit.get(identity)
+        current_rank = (
+            str(_value(snapshot, "timestamp", "") or ""),
+            int(_value(snapshot, "id", 0)),
+        )
+        previous_rank = (
+            str(_value(current, "timestamp", "") or ""),
+            int(_value(current, "id", 0)),
+        ) if current is not None else None
+        if current is None or current_rank > previous_rank:
+            snapshots_by_commit[identity] = snapshot
+    snapshots = list(snapshots_by_commit.values())
+
     # The database query returns newest first. Display oldest first so the
     # Older/Newer selectors and their defaults have chronological meaning.
     snapshots.sort(key=lambda row: (_value(row, "timestamp", "") or "", int(_value(row, "id", 0))))
 
+    st.caption(f"{len(snapshots)} distinct Git commits available for comparison.")
     if len(snapshots) < 2:
-        st.warning("At least two architecture snapshots are required for this repository. Generate snapshots from the sidebar first.")
+        st.warning(
+            "At least two different Git commits with saved architecture snapshots are required. "
+            "Duplicate snapshots of the same commit are intentionally excluded. "
+            "Generate snapshots for multiple commits from GitHub Commit Evolution."
+        )
         return
 
     # Reset previous selections when the repository or sidebar commit changes.
@@ -200,7 +226,11 @@ def render_ai_analysis():
         st.session_state.get("evolution_selected_commit")
         or st.session_state.get("selected_commit")
     )
-    selection_context = (repository_id, str(sidebar_commit or ""))
+    selection_context = (
+        repository_id,
+        str(sidebar_commit or ""),
+        tuple(str(_value(item, "commit_hash", "")) for item in snapshots),
+    )
     if st.session_state.get("ai_analysis_context") != selection_context:
         st.session_state.pop("ai_old_snapshot", None)
         st.session_state.pop("ai_new_snapshot", None)
@@ -218,6 +248,11 @@ def render_ai_analysis():
             if saved_commit.lower().startswith(str(sidebar_commit).lower()):
                 newer_default_index = index
                 break
+    # If the selected sidebar commit is the oldest available one, choose the
+    # next distinct commit as the newer side so defaults never compare a
+    # snapshot with itself.
+    if newer_default_index == 0 and len(snapshots) > 1:
+        newer_default_index = 1
     older_default_index = max(0, newer_default_index - 1)
 
     col1, col2 = st.columns(2)
