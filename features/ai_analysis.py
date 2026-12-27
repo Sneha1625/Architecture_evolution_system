@@ -281,7 +281,26 @@ def render_ai_analysis():
                             repository_url=str(repository_url),
                             commit_hash=str(commit_hash),
                         ))
-                st.session_state["github_evolution_results"] = rebuilt
+                # Replace only the rebuilt commits inside the requested batch.
+                # Keep the remaining selected commit history (for example, all 15).
+                previous_batch = st.session_state.get("github_evolution_results") or []
+                rebuilt_by_commit = {
+                    str(item["commit_hash"]).lower(): item
+                    for item in rebuilt
+                }
+                updated_batch = []
+                replaced = set()
+                for item in previous_batch:
+                    key = str(item.get("commit_hash", "")).lower()
+                    if key in rebuilt_by_commit:
+                        updated_batch.append(rebuilt_by_commit[key])
+                        replaced.add(key)
+                    else:
+                        updated_batch.append(item)
+                for key, item in rebuilt_by_commit.items():
+                    if key not in replaced:
+                        updated_batch.append(item)
+                st.session_state["github_evolution_results"] = updated_batch
                 st.session_state["github_evolution_results_url"] = repository_url
                 st.session_state["ai_analysis_context"] = None
                 st.success("Both commits were re-parsed. The snapshot list will refresh with the new architecture evidence.")
