@@ -150,7 +150,23 @@ def _render_real_github_evolution():
                 st.session_state["github_evolution_results_url"] = repository_url
                 st.session_state["github_evolution_requested_limit"] = int(commit_limit)
                 created_count = sum(bool(item["created"]) for item in results)
-                st.success(f"Requested {int(commit_limit)} commits; {len(results)} analyzed in this batch; {created_count} new snapshots.")
+                component_count = sum(int(item.get("component_count", 0)) for item in results)
+                relationship_count = sum(int(item.get("relationship_count", 0)) for item in results)
+                distinct_commit_count = len({
+                    str(item.get("commit_hash", "")).lower()
+                    for item in results
+                    if item.get("commit_hash")
+                })
+                st.success(
+                    f"Requested {int(commit_limit)} commits; "
+                    f"{distinct_commit_count} distinct commits analyzed; "
+                    f"{created_count} new snapshots."
+                )
+                st.caption(
+                    f"Architecture evidence saved across this batch: "
+                    f"{component_count} component records and "
+                    f"{relationship_count} relationships."
+                )
             except Exception as exc:
                 st.error(f"Snapshot generation failed: {exc}")
 
