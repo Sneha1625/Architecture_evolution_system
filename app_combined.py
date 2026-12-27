@@ -396,6 +396,14 @@ else:
     st.write(_guide_action)
 
 
+# Route Evolution / AI Analysis directly to the maintained feature module.
+# The embedded app2.py source is a frozen copy and can otherwise keep rendering
+# its older comparison UI instead of the fixed snapshot-evidence implementation.
+if section == "Architecture Evolution" and page == "AI Analysis":
+    from features.ai_analysis import render_ai_analysis
+    render_ai_analysis()
+    st.stop()
+
 which = 0 if section == "Architecture Intelligence" else 1
 filename = "app.py" if which == 0 else "app2.py"
 source = zlib.decompress(base64.b85decode(APP_SOURCES[which])).decode("utf-8")
