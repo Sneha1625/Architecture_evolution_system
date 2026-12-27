@@ -512,242 +512,152 @@ def get_architecture_metrics(snapshot_id):
 # COMPLETE ARCHITECTURE SNAPSHOT
 # ============================================================
 
-def save_architecture_snapshot(
-    repository_id,
-    snapshot,
-):
+def save_architecture_snapshot(repository_id, snapshot):
+    """Insert or refresh the architecture snapshot for one repository commit.
+
+    A commit is a stable version identity. Re-running extraction updates its
+    existing snapshot instead of creating duplicate rows with empty/stale data.
+    All header and child records are replaced atomically.
     """
-    Persist a complete ArchitectureSnapshot.
-
-    Saves:
-
-        1. architecture_snapshots
-        2. components
-        3. component_files
-        4. component_dependencies
-        5. relationships
-        6. architecture_metrics
-
-    All records are saved inside ONE database transaction.
-
-    Returns:
-        int: Database snapshot ID.
-    """
-
     connection = get_connection()
-
     try:
         cursor = connection.cursor()
 
-        # ----------------------------------------------------
-        # 1. SAVE SNAPSHOT HEADER
-        # ----------------------------------------------------
-
-        cursor.execute(
+        existing = cursor.execute(
             """
-            INSERT INTO architecture_snapshots
-            (
-                repository_id,
-                commit_hash,
-                version,
-                timestamp
-            )
-            VALUES (?, ?, ?, ?)
+            SELECT id
+            FROM architecture_snapshots
+            WHERE repository_id = ? AND commit_hash = ?
+            ORDER BY id DESC
+            LIMIT 1
             """,
-            (
-                repository_id,
-                snapshot.commit_hash,
-                snapshot.version,
-                snapshot.timestamp,
-            ),
-        )
+            (repository_id, snapshot.commit_hash),
+        ).fetchone()
 
-        snapshot_id = cursor.lastrowid
+        if existing is None:
+            cursor.execute(
+                """
+                INSERT INTO architecture_snapshots
+                    (repository_id, commit_hash, version, timestamp)
+                VALUES (?, ?, ?, ?)
+                """,
+                (repository_id, snapshot.commit_hash, snapshot.version, snapshot.timestamp),
+            )
+            snapshot_id = cursor.lastrowid
+        else:
+            snapshot_id = int(existing["id"])
+            # Remove child rows for this snapshot before replacing its model.
+            component_ids = [
+                row["id"] for row in cursor.execute(
+                    "SELECT id FROM components WHERE snapshot_id = ?",
+                    (snapshot_id,),
+                ).fetchall()
+            ]
+            for component_id in component_ids:
+                cursor.execute("DELETE FROM component_files WHERE component_id = ?", (component_id,))
+                cursor.execute("DELETE FROM component_dependencies WHERE component_id = ?", (component_id,))
+            cursor.execute("DELETE FROM components WHERE snapshot_id = ?", (snapshot_id,))
+            cursor.execute("DELETE FROM relationships WHERE snapshot_id = ?", (snapshot_id,))
+            cursor.execute("DELETE FROM architecture_metrics WHERE snapshot_id = ?", (snapshot_id,))
+            cursor.execute(
+                """
+                UPDATE architecture_snapshots
+                SET version = ?, timestamp = ?
+                WHERE id = ?
+                """,
+                (snapshot.version, snapshot.timestamp, snapshot_id),
+            )
 
-        # ----------------------------------------------------
-        # 2. SAVE COMPONENTS
-        # ----------------------------------------------------
-
+        # Persist components and their file/dependency evidence.
         for component in snapshot.components:
-
             cursor.execute(
                 """
                 INSERT INTO components
-                (
-                    snapshot_id,
-                    name,
-                    component_type,
-                    component_key,
-                    responsibility,
-                    layer
-                )
+                    (snapshot_id, name, component_type, component_key, responsibility, layer)
                 VALUES (?, ?, ?, ?, ?, ?)
                 """,
                 (
                     snapshot_id,
                     component.name,
-                    getattr(
-                        component,
-                        "component_type",
-                        None,
-                    ),
+                    getattr(component, "component_type", None),
                     component.id,
                     component.responsibility,
                     component.layer,
                 ),
             )
-
             component_id = cursor.lastrowid
-
-            # ------------------------------------------------
-            # 2a. SAVE COMPONENT FILES
-            # ------------------------------------------------
-
             for file_path in component.files:
-
                 cursor.execute(
-                    """
-                    INSERT INTO component_files
-                    (
-                        component_id,
-                        file_path
-                    )
-                    VALUES (?, ?)
-                    """,
-                    (
-                        component_id,
-                        file_path,
-                    ),
+                    "INSERT INTO component_files (component_id, file_path) VALUES (?, ?)",
+                    (component_id, file_path),
                 )
-
-            # ------------------------------------------------
-            # 2b. SAVE COMPONENT DEPENDENCIES
-            # ------------------------------------------------
-
             for dependency in component.dependencies:
-
                 cursor.execute(
                     """
                     INSERT INTO component_dependencies
-                    (
-                        component_id,
-                        dependency_component_key
-                    )
+                        (component_id, dependency_component_key)
                     VALUES (?, ?)
                     """,
-                    (
-                        component_id,
-                        dependency,
-                    ),
+                    (component_id, dependency),
                 )
 
-        # ----------------------------------------------------
-        # 3. SAVE RELATIONSHIPS
-        # ----------------------------------------------------
-
         for relationship in snapshot.relationships:
-
             cursor.execute(
                 """
                 INSERT INTO relationships
-                (
-                    snapshot_id,
-                    source,
-                    target,
-                    relationship_type
-                )
+                    (snapshot_id, source, target, relationship_type)
                 VALUES (?, ?, ?, ?)
                 """,
-                (
-                    snapshot_id,
-                    relationship.source,
-                    relationship.target,
-                    relationship.type,
-                ),
+                (snapshot_id, relationship.source, relationship.target, relationship.type),
             )
 
-        # ----------------------------------------------------
-        # 4. SAVE METRICS
-        # ----------------------------------------------------
-
         for metric_name, metric_value in snapshot.metrics.items():
-
-            if isinstance(
-                metric_value,
-                bool,
-            ):
-                # bool is technically an int in Python,
-                # but storing it as metric_data is clearer.
+            if isinstance(metric_value, bool):
                 cursor.execute(
                     """
-                    INSERT INTO architecture_metrics
-                    (
-                        snapshot_id,
-                        metric_name,
-                        metric_data
-                    )
+                    INSERT INTO architecture_metrics (snapshot_id, metric_name, metric_data)
                     VALUES (?, ?, ?)
                     """,
-                    (
-                        snapshot_id,
-                        metric_name,
-                        str(metric_value),
-                    ),
+                    (snapshot_id, metric_name, str(metric_value)),
                 )
-
-            elif isinstance(
-                metric_value,
-                (int, float),
-            ):
+            elif isinstance(metric_value, (int, float)):
                 cursor.execute(
                     """
-                    INSERT INTO architecture_metrics
-                    (
-                        snapshot_id,
-                        metric_name,
-                        metric_value
-                    )
+                    INSERT INTO architecture_metrics (snapshot_id, metric_name, metric_value)
                     VALUES (?, ?, ?)
                     """,
-                    (
-                        snapshot_id,
-                        metric_name,
-                        metric_value,
-                    ),
+                    (snapshot_id, metric_name, metric_value),
                 )
-
             else:
                 cursor.execute(
                     """
-                    INSERT INTO architecture_metrics
-                    (
-                        snapshot_id,
-                        metric_name,
-                        metric_data
-                    )
+                    INSERT INTO architecture_metrics (snapshot_id, metric_name, metric_data)
                     VALUES (?, ?, ?)
                     """,
-                    (
-                        snapshot_id,
-                        metric_name,
-                        str(metric_value),
-                    ),
+                    (snapshot_id, metric_name, str(metric_value)),
                 )
 
-        # ----------------------------------------------------
-        # 5. COMMIT COMPLETE SNAPSHOT
-        # ----------------------------------------------------
+        # Validate persisted counts before committing the replacement.
+        saved_components = cursor.execute(
+            "SELECT COUNT(*) FROM components WHERE snapshot_id = ?",
+            (snapshot_id,),
+        ).fetchone()[0]
+        saved_relationships = cursor.execute(
+            "SELECT COUNT(*) FROM relationships WHERE snapshot_id = ?",
+            (snapshot_id,),
+        ).fetchone()[0]
+        if saved_components != len(snapshot.components) or saved_relationships != len(snapshot.relationships):
+            raise RuntimeError("Snapshot persistence validation failed.")
 
         connection.commit()
-
         return snapshot_id
-
     except Exception:
-        # If anything fails, do not leave a half-written
-        # architecture snapshot in the database.
         connection.rollback()
         raise
-    # ============================================================
+    finally:
+        connection.close()
+
+
 # RUNTIME ARCHITECTURE PERSISTENCE
 # ============================================================
 
