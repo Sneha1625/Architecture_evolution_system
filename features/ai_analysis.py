@@ -171,6 +171,22 @@ def render_ai_analysis():
         return
 
     snapshots = list(get_snapshots(repository_id=repository_id) or [])
+
+    # When the user requested a specific commit batch (for example, 15 commits),
+    # keep AI Analysis aligned with that exact batch instead of mixing it with
+    # older snapshots accumulated in the database.
+    batch_url = st.session_state.get("github_evolution_results_url")
+    active_url = st.session_state.get("evolution_repo_url") or st.session_state.get("repository_url")
+    batch_results = st.session_state.get("github_evolution_results") or []
+    if batch_results and batch_url and active_url and batch_url.rstrip("/").removesuffix(".git").lower() == active_url.rstrip("/").removesuffix(".git").lower():
+        batch_ids = {
+            int(item["snapshot_id"])
+            for item in batch_results
+            if item.get("snapshot_id") is not None
+        }
+        if batch_ids:
+            snapshots = [row for row in snapshots if int(_value(row, "id", 0)) in batch_ids]
+
     # The database query returns newest first. Display oldest first so the
     # Older/Newer selectors and their defaults have chronological meaning.
     snapshots.sort(key=lambda row: (_value(row, "timestamp", "") or "", int(_value(row, "id", 0))))
@@ -248,7 +264,32 @@ def render_ai_analysis():
         )
 
     if not old_components and not new_components and not old_relationships and not new_relationships:
-        st.warning("These snapshots contain no saved component or relationship evidence. Generate complete architecture snapshots before running AI analysis.")
+        st.warning("The selected snapshots contain no saved architecture evidence. These may be older/empty snapshots created by a previous extraction run.")
+        repository_path = st.session_state.get("evolution_repo_path")
+        repository_url = st.session_state.get("evolution_repo_url") or st.session_state.get("repository_url")
+        if repository_path and repository_url and st.button("Rebuild these snapshots from the selected Git commits", key="ai_rebuild_empty_snapshots"):
+            try:
+                from architecture_model.github_evolution_pipeline import analyze_commit
+                rebuilt = []
+                with st.spinner("Re-parsing both selected Git commits and saving complete architecture snapshots..."):
+                    for selected_snapshot in (old_snapshot, new_snapshot):
+                        commit_hash = _value(selected_snapshot, "commit_hash")
+                        if not commit_hash:
+                            raise ValueError("A selected snapshot is missing its Git commit hash.")
+                        rebuilt.append(analyze_commit(
+                            repository_path=str(repository_path),
+                            repository_url=str(repository_url),
+                            commit_hash=str(commit_hash),
+                        ))
+                st.session_state["github_evolution_results"] = rebuilt
+                st.session_state["github_evolution_results_url"] = repository_url
+                st.session_state["ai_analysis_context"] = None
+                st.success("Both commits were re-parsed. The snapshot list will refresh with the new architecture evidence.")
+                st.rerun()
+            except Exception as error:
+                st.error(f"Snapshot rebuild failed: {error}")
+        else:
+            st.info("Use the rebuild button to extract the selected commits again. AI will not invent architecture details when the database is empty.")
         return
 
     if st.button("🔍 Show Improvements", key="ai_show_improvements"):
