@@ -36,6 +36,8 @@ def _resolve_repository_id():
             saved_url = (repository.get("url") or "").rstrip("/").removesuffix(".git")
             if saved_url == normalized_url:
                 return int(repository["id"])
+        # Do not fall back to a cached ID from a previously selected repository.
+        return None
 
     for key in ("evolution_repository_id", "architecture_history_repository"):
         value = st.session_state.get(key)
@@ -175,21 +177,22 @@ def render_ai_analysis():
         st.warning("At least two architecture snapshots are required for this repository. Generate snapshots from the sidebar first.")
         return
 
-    # Reset previous selections when the user switches repositories in the sidebar.
-    if st.session_state.get("ai_analysis_repository_id") != repository_id:
+    # Reset previous selections when the repository or sidebar commit changes.
+    sidebar_commit = (
+        st.session_state.get("evolution_selected_commit")
+        or st.session_state.get("selected_commit")
+    )
+    selection_context = (repository_id, str(sidebar_commit or ""))
+    if st.session_state.get("ai_analysis_context") != selection_context:
         st.session_state.pop("ai_old_snapshot", None)
         st.session_state.pop("ai_new_snapshot", None)
-        st.session_state["ai_analysis_repository_id"] = repository_id
+        st.session_state["ai_analysis_context"] = selection_context
 
     labels = [_snapshot_label(snapshot) for snapshot in snapshots]
     lookup = {label: snapshot for label, snapshot in zip(labels, snapshots)}
 
     # If the sidebar commit already has a saved snapshot, use it as the
     # default newer version. Otherwise default to the latest saved snapshot.
-    sidebar_commit = (
-        st.session_state.get("evolution_selected_commit")
-        or st.session_state.get("selected_commit")
-    )
     newer_default_index = len(snapshots) - 1
     if sidebar_commit:
         for index, snapshot in enumerate(snapshots):
