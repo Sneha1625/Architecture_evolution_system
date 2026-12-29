@@ -58,6 +58,7 @@ from database.repository import (
     get_snapshots,
     get_components,
     get_relationships,
+    get_repositories,
 )
 
 # ============================================================
@@ -321,11 +322,29 @@ def save_architecture_snapshot_to_database(
     # 1. Save repository
     # --------------------------------------------------------
 
-    repository_id = save_repository(
-        name=repository_name,
-        source=repository_source,
-        url=repository_url,
-    )
+    # Reuse the same database repository row for every commit snapshot.
+    # Creating a fresh row per commit split one GitHub repository's history
+    # across multiple repository IDs, so AI Analysis could see only one commit.
+    def normalize_url(value):
+        value = str(value or "").strip().rstrip("/")
+        if value.lower().endswith(".git"):
+            value = value[:-4]
+        return value.lower()
+
+    normalized_url = normalize_url(repository_url)
+    repository_id = None
+    if normalized_url:
+        for existing_repository in get_repositories():
+            if normalize_url(existing_repository["url"]) == normalized_url:
+                repository_id = int(existing_repository["id"])
+                break
+
+    if repository_id is None:
+        repository_id = save_repository(
+            name=repository_name,
+            source=repository_source,
+            url=repository_url,
+        )
 
     # --------------------------------------------------------
     # 2. Extract snapshot information
