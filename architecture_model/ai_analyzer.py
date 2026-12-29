@@ -17,6 +17,54 @@ def _get_client() -> Groq:
     return Groq(api_key=api_key)
 
 
+def _limit_evidence_size(value: Any, max_string_chars: int, max_list_items: int) -> Any:
+    """Bound large snapshot payloads before sending them to the model."""
+    if isinstance(value, dict):
+        return {
+            str(key): _limit_evidence_size(item, max_string_chars, max_list_items)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        kept = [
+            _limit_evidence_size(item, max_string_chars, max_list_items)
+            for item in value[:max_list_items]
+        ]
+        if len(value) > max_list_items:
+            kept.append(
+                f"[{len(value) - max_list_items} additional items omitted to fit Groq request limit]"
+            )
+        return kept
+    if isinstance(value, str) and len(value) > max_string_chars:
+        return value[:max_string_chars] + (
+            f"... [truncated; original length {len(value)} characters]"
+        )
+    return value
+
+
+def _serialize_bounded_evidence(data: dict[str, Any]) -> str:
+    """Serialize compactly and keep the prompt below the on-demand TPM ceiling."""
+    for string_limit, list_limit in ((1600, 40), (700, 15), (300, 5)):
+        bounded = _limit_evidence_size(data, string_limit, list_limit)
+        serialized = json.dumps(
+            bounded, ensure_ascii=False, separators=(",", ":"), default=str
+        )
+        if len(serialized) <= 18000:
+            return serialized
+
+    # Last-resort safe fallback: valid JSON that clearly identifies the excerpt.
+    serialized = json.dumps(
+        data, ensure_ascii=False, separators=(",", ":"), default=str
+    )
+    return json.dumps(
+        {
+            "evidence_excerpt": serialized[:16000],
+            "warning": "Evidence was shortened because the full snapshot payload exceeded the model request budget.",
+        },
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+
+
 def analyze_architecture(architecture_data: dict[str, Any]) -> str:
     """Explain the exact before/after snapshot evidence supplied by the Evolution page."""
     client = _get_client()
@@ -29,9 +77,7 @@ def analyze_architecture(architecture_data: dict[str, Any]) -> str:
         "relationships_by_snapshot": architecture_data.get("relationships", {}),
         "measured_changes": architecture_data.get("changes", {}),
     }
-    serialized_data = json.dumps(
-        compact_data, ensure_ascii=False, indent=2, default=str
-    )
+    serialized_data = _serialize_bounded_evidence(compact_data)
 
     prompt = f"""
 You are an expert software architecture analyst reviewing an architecture evolution comparison.
