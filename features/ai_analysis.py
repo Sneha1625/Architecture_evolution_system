@@ -33,8 +33,13 @@ def _normalize_repository_url(value):
     return value.lower()
 
 
-def _resolve_repository_id():
-    """Resolve the repository used by GitHub Commit Evolution."""
+def _resolve_repository_ids():
+    """Resolve all database rows representing the active GitHub repository.
+
+    The older sidebar persistence path created a new repositories row for
+    every recovered commit. Include snapshots from all matching rows so those
+    already-saved commits remain comparable.
+    """
     repositories = get_repositories()
     selected_url = (
         st.session_state.get("evolution_repo_url")
@@ -43,38 +48,35 @@ def _resolve_repository_id():
     )
     normalized_url = _normalize_repository_url(selected_url)
 
-    # Match the active repository URL first.
     if normalized_url:
-        for repository in repositories:
-            saved_url = _normalize_repository_url(repository.get("url"))
-            if saved_url == normalized_url:
-                return int(repository["id"])
+        matching_ids = [
+            int(repository["id"])
+            for repository in repositories
+            if _normalize_repository_url(repository.get("url")) == normalized_url
+        ]
+        if matching_ids:
+            return set(matching_ids)
 
-    # The evolution pipeline returns the exact database repository ID with
-    # every successfully-created snapshot. Prefer that ID over stale UI state.
     batch_results = st.session_state.get("github_evolution_results") or []
-    for item in reversed(batch_results):
-        value = item.get("repository_id") if isinstance(item, dict) else None
-        if value is not None:
-            try:
-                return int(value)
-            except (TypeError, ValueError):
-                continue
+    batch_ids = {
+        int(item["repository_id"])
+        for item in batch_results
+        if isinstance(item, dict) and item.get("repository_id") is not None
+    }
+    if batch_ids:
+        return batch_ids
 
-    # Accept a saved session ID only when it still exists in the database.
     for key in ("evolution_repository_id", "architecture_history_repository"):
         value = st.session_state.get(key)
         if value is not None:
             try:
                 repository_id = int(value)
                 if any(int(row["id"]) == repository_id for row in repositories):
-                    return repository_id
+                    return {repository_id}
             except (TypeError, ValueError, KeyError):
                 pass
 
-    # Last safe fallback: if the active URL is known, do not accidentally
-    # show snapshots belonging to another repository.
-    return None
+    return set()
 
 
 def _load_snapshot_evidence(snapshot):
@@ -193,12 +195,19 @@ def render_ai_analysis():
     st.title("🤖 AI Architecture Analysis")
     st.markdown("Use AI to analyze the architectural evolution between two architecture snapshots.")
 
-    repository_id = _resolve_repository_id()
-    if repository_id is None:
+    repository_ids = _resolve_repository_ids()
+    if not repository_ids:
         st.info("Load a repository and generate its architecture snapshots using the GitHub Repository Input in the sidebar.")
         return
 
-    snapshots = list(get_snapshots(repository_id=repository_id) or [])
+    # Merge historical snapshots across duplicate repository rows created by
+    # earlier sidebar runs. Each snapshot remains tied to its original ID.
+    all_snapshots = list(get_snapshots() or [])
+    snapshots = [
+        row for row in all_snapshots
+        if int(_value(row, "repository_id", -1)) in repository_ids
+    ]
+    repository_id = min(repository_ids)
 
     # When the user requested a specific commit batch (for example, 15 commits),
     # keep AI Analysis aligned with that exact batch instead of mixing it with
