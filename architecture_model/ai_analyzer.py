@@ -4,7 +4,7 @@ from typing import Any
 
 from groq import Groq
 
-MODEL_NAME = "llama-3.3-70b-versatile"
+MODEL_NAME = "openai/gpt-oss-120b"
 
 
 def _get_client() -> Groq:
