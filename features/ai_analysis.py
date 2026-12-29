@@ -23,29 +23,57 @@ def _snapshot_label(snapshot):
     return f"Snapshot {snapshot_id} | {prefix}Commit: {commit_hash[:12]}"
 
 
+def _normalize_repository_url(value):
+    """Normalize GitHub URLs consistently for database/session matching."""
+    if not value:
+        return ""
+    value = str(value).strip().rstrip("/")
+    if value.lower().endswith(".git"):
+        value = value[:-4]
+    return value.lower()
+
+
 def _resolve_repository_id():
-    """Resolve the active sidebar repository before using any cached ID."""
+    """Resolve the repository used by GitHub Commit Evolution."""
+    repositories = get_repositories()
     selected_url = (
         st.session_state.get("evolution_repo_url")
         or st.session_state.get("repository_url")
         or st.session_state.get("selected_repo_url")
     )
-    if selected_url:
-        normalized_url = selected_url.rstrip("/").removesuffix(".git")
-        for repository in get_repositories():
-            saved_url = (repository.get("url") or "").rstrip("/").removesuffix(".git")
+    normalized_url = _normalize_repository_url(selected_url)
+
+    # Match the active repository URL first.
+    if normalized_url:
+        for repository in repositories:
+            saved_url = _normalize_repository_url(repository.get("url"))
             if saved_url == normalized_url:
                 return int(repository["id"])
-        # Do not fall back to a cached ID from a previously selected repository.
-        return None
 
-    for key in ("evolution_repository_id", "architecture_history_repository"):
-        value = st.session_state.get(key)
+    # The evolution pipeline returns the exact database repository ID with
+    # every successfully-created snapshot. Prefer that ID over stale UI state.
+    batch_results = st.session_state.get("github_evolution_results") or []
+    for item in reversed(batch_results):
+        value = item.get("repository_id") if isinstance(item, dict) else None
         if value is not None:
             try:
                 return int(value)
             except (TypeError, ValueError):
+                continue
+
+    # Accept a saved session ID only when it still exists in the database.
+    for key in ("evolution_repository_id", "architecture_history_repository"):
+        value = st.session_state.get(key)
+        if value is not None:
+            try:
+                repository_id = int(value)
+                if any(int(row["id"]) == repository_id for row in repositories):
+                    return repository_id
+            except (TypeError, ValueError, KeyError):
                 pass
+
+    # Last safe fallback: if the active URL is known, do not accidentally
+    # show snapshots belonging to another repository.
     return None
 
 
@@ -178,14 +206,26 @@ def render_ai_analysis():
     batch_url = st.session_state.get("github_evolution_results_url")
     active_url = st.session_state.get("evolution_repo_url") or st.session_state.get("repository_url")
     batch_results = st.session_state.get("github_evolution_results") or []
-    if batch_results and batch_url and active_url and batch_url.rstrip("/").removesuffix(".git").lower() == active_url.rstrip("/").removesuffix(".git").lower():
+    if (
+        batch_results
+        and batch_url
+        and active_url
+        and _normalize_repository_url(batch_url) == _normalize_repository_url(active_url)
+    ):
         batch_ids = {
             int(item["snapshot_id"])
             for item in batch_results
-            if item.get("snapshot_id") is not None
+            if isinstance(item, dict) and item.get("snapshot_id") is not None
         }
-        if batch_ids:
-            snapshots = [row for row in snapshots if int(_value(row, "id", 0)) in batch_ids]
+        # Apply the batch filter only when it resolves to at least two saved
+        # snapshots. Otherwise retain the repository's persisted history so
+        # the commit selectors do not disappear after a partial/stale batch.
+        matching_batch = [
+            row for row in snapshots
+            if int(_value(row, "id", 0)) in batch_ids
+        ]
+        if len(matching_batch) >= 2:
+            snapshots = matching_batch
 
     # A Git commit is one repository version. Previous runs could insert
     # multiple database snapshots for the same commit; keep only the newest
@@ -386,7 +426,10 @@ def render_ai_analysis():
         with st.spinner("Analyzing the selected snapshot comparison..."):
             try:
                 result = analyze_architecture(architecture_data)
-                st.subheader("AI Architecture Analysis")
-                st.markdown(result)
+                if not result or not str(result).strip():
+                    st.warning("Groq returned an empty analysis. Please try again.")
+                else:
+                    st.subheader("AI Architecture Analysis")
+                    st.markdown(result)
             except Exception as error:
                 st.error(f"AI analysis failed: {error}")
