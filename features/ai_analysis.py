@@ -195,46 +195,82 @@ def render_ai_analysis():
     st.title("🤖 AI Architecture Analysis")
     st.markdown("Use AI to analyze the architectural evolution between two architecture snapshots.")
 
-    repository_ids = _resolve_repository_ids()
-    if not repository_ids:
-        st.info("Load a repository and generate its architecture snapshots using the GitHub Repository Input in the sidebar.")
-        return
-
-    # Merge historical snapshots across duplicate repository rows created by
-    # earlier sidebar runs. Each snapshot remains tied to its original ID.
-    all_snapshots = list(get_snapshots() or [])
-    snapshots = [
-        row for row in all_snapshots
-        if int(_value(row, "repository_id", -1)) in repository_ids
-    ]
-    repository_id = min(repository_ids)
-
-    # When the user requested a specific commit batch (for example, 15 commits),
-    # keep AI Analysis aligned with that exact batch instead of mixing it with
-    # older snapshots accumulated in the database.
-    batch_url = st.session_state.get("github_evolution_results_url")
-    active_url = st.session_state.get("evolution_repo_url") or st.session_state.get("repository_url")
     batch_results = st.session_state.get("github_evolution_results") or []
+    batch_url = st.session_state.get("github_evolution_results_url")
+    active_url = (
+        st.session_state.get("evolution_repo_url")
+        or st.session_state.get("repository_url")
+        or st.session_state.get("selected_repo_url")
+    )
+
+    # Prefer the commit hashes supplied by the combined sidebar. Snapshot IDs
+    # can be stale after earlier runs, and a repository can have legacy rows
+    # under more than one database repository_id.
+    batch_hashes = []
     if (
-        batch_results
-        and batch_url
-        and active_url
+        batch_results and batch_url and active_url
         and _normalize_repository_url(batch_url) == _normalize_repository_url(active_url)
     ):
-        batch_ids = {
-            int(item["snapshot_id"])
+        batch_hashes = list(dict.fromkeys(
+            str(item.get("commit_hash", "")).strip().lower()
             for item in batch_results
-            if isinstance(item, dict) and item.get("snapshot_id") is not None
-        }
-        # Apply the batch filter only when it resolves to at least two saved
-        # snapshots. Otherwise retain the repository's persisted history so
-        # the commit selectors do not disappear after a partial/stale batch.
-        matching_batch = [
-            row for row in snapshots
-            if int(_value(row, "id", 0)) in batch_ids
+            if isinstance(item, dict) and item.get("commit_hash")
+        ))
+
+    all_snapshots = list(get_snapshots() or [])
+    snapshots = []
+    if batch_hashes:
+        wanted_hashes = set(batch_hashes)
+        snapshots = [
+            row for row in all_snapshots
+            if str(_value(row, "commit_hash", "") or "").strip().lower() in wanted_hashes
         ]
-        if len(matching_batch) >= 2:
-            snapshots = matching_batch
+
+        # If a sidebar result has no persisted snapshot row, rebuild only
+        # that missing commit using the already-cloned repository.
+        found_hashes = {
+            str(_value(row, "commit_hash", "") or "").strip().lower()
+            for row in snapshots
+        }
+        missing_hashes = [value for value in batch_hashes if value not in found_hashes]
+        repository_path = (
+            st.session_state.get("evolution_repo_path")
+            or st.session_state.get("github_repo_path")
+            or st.session_state.get("repository_local_path")
+        )
+        if missing_hashes and repository_path:
+            try:
+                from architecture_model.github_evolution_pipeline import analyze_commit
+                for commit_hash in missing_hashes:
+                    analyze_commit(
+                        repository_path=str(repository_path),
+                        repository_url=str(active_url),
+                        commit_hash=commit_hash,
+                    )
+                all_snapshots = list(get_snapshots() or [])
+                snapshots = [
+                    row for row in all_snapshots
+                    if str(_value(row, "commit_hash", "") or "").strip().lower() in wanted_hashes
+                ]
+            except Exception as error:
+                st.warning(f"Some Evolution snapshots could not be refreshed for AI comparison: {error}")
+
+    if not snapshots:
+        repository_ids = _resolve_repository_ids()
+        snapshots = [
+            row for row in all_snapshots
+            if int(_value(row, "repository_id", -1)) in repository_ids
+        ] if repository_ids else []
+
+    repository_ids = {
+        int(_value(row, "repository_id", -1))
+        for row in snapshots
+        if _value(row, "repository_id") is not None
+    }
+    repository_id = min(repository_ids) if repository_ids else None
+    if not snapshots:
+        st.info("Load a repository and generate its architecture snapshots using the GitHub Repository Input in the sidebar.")
+        return
 
     # A Git commit is one repository version. Previous runs could insert
     # multiple database snapshots for the same commit; keep only the newest
